@@ -4,6 +4,7 @@ import json
 from pedal.clock import advance_beat, record_terminal
 from pedal.presses import record_press
 from pedal.session import load_session
+from pedal import swaps
 from protocol import ApiError, encode, identifier, integer, transaction
 
 
@@ -53,6 +54,9 @@ def beat(db, round_id, station_id, action, beat, request_id):
             if (previous['action'], previous['beat']) != (action, beat):
                 raise ApiError(409, 'receipt_replay_conflict')
             return previous
+        # 待续互换期间，尚未确定资格的首次拍动作暂缓，不登记任何动作，原请求可重试。
+        if swaps.get_pending_hold(db, round_id) is not None:
+            return {'state': 'pending'}
         first = None
         if action == 'press':
             record_press(db, session, beat, request_id)

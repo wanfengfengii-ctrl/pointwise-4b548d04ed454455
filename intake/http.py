@@ -2,7 +2,7 @@ import argparse
 
 from cues import ledger
 from cues.readback import read
-from intake import endings, evidence, overlaps
+from intake import endings, evidence, overlaps, swaps
 from lesson import program, rounds, seating
 from lesson.readiness import prepare
 from protocol import ApiError, arguments, build_handler, connect, run_http
@@ -12,7 +12,7 @@ from recap.close import finish
 
 def initialize_coach_store(path):
     schemas = (program.SCHEMA, seating.SCHEMA, rounds.SCHEMA, evidence.SCHEMA,
-               overlaps.SCHEMA, endings.SCHEMA, ledger.SCHEMA, archive.SCHEMA)
+               overlaps.SCHEMA, endings.SCHEMA, ledger.SCHEMA, archive.SCHEMA, swaps.SCHEMA)
     with connect(path) as db:
         db.executescript(''.join(schemas))
 
@@ -30,6 +30,9 @@ def build_coach_handler(path):
                 return read(db, **arguments(body, ('round_id',), ('from_sequence',)))
             if route == '/finish':
                 return finish(db, **arguments(body, ('round_id', 'recap_id'), ('action',)))
+            if route == '/swap':
+                return swaps.request_swap(
+                    db, **arguments(body, ('round_id', 'request_id', 'cut_beat')))
             raise ApiError(404, 'route_unknown')
 
     return build_handler(dispatch)

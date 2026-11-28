@@ -1,7 +1,7 @@
 import argparse
 
 from lesson.seating import ROLES, require_role
-from pedal import clock, presses, receipts, session
+from pedal import clock, presses, receipts, session, swaps
 from pedal.delivery import collect_delivery_facts, submit_delivery
 from protocol import ApiError, arguments, build_handler, connect, identifier, run_http, transaction
 
@@ -10,7 +10,7 @@ def initialize_station_store(path, station_id, role):
     identifier(station_id)
     require_role(role)
     with connect(path) as db:
-        db.executescript(session.SCHEMA + presses.SCHEMA + clock.SCHEMA + receipts.SCHEMA)
+        db.executescript(session.SCHEMA + presses.SCHEMA + clock.SCHEMA + receipts.SCHEMA + swaps.SCHEMA)
         with transaction(db):
             db.execute('INSERT OR IGNORE INTO station_identity VALUES (1, ?, ?)', (station_id, role))
             if session.require_station(db, station_id) != role:
@@ -35,6 +35,9 @@ def build_station_handler(path, station_id, coach_port):
                 if route == '/collect':
                     return collect_delivery_facts(db, **selection)
                 return submit_delivery(db, coach_port, **selection)
+            if route == '/swap':
+                return swaps.handle_swap(
+                    db, **arguments(body, identity + ('request_id', 'cut_beat', 'phase')))
             raise ApiError(404, 'route_unknown')
 
     return build_handler(dispatch)

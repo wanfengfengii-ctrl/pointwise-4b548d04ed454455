@@ -1,6 +1,7 @@
 from contextlib import ExitStack, contextmanager
 from http.server import ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 from queue import Queue
 import subprocess
@@ -9,6 +10,7 @@ import tempfile
 from threading import Thread
 
 from intake.http import build_coach_handler, initialize_coach_store
+from intake.swaps import STATION_PORT_ENV
 from pedal.http import build_station_handler, initialize_station_store
 from protocol import post
 
@@ -73,12 +75,24 @@ class Classroom:
             initialize_station_store(path, station, role)
             handler = build_station_handler(path, station, self.coach_port)
             self.ports[role] = self.servers.enter_context(serve(handler))
+        self._publish_station_ports()
+
+    def _publish_station_ports(self):
+        table = {STATIONS[role]: port for role, port in self.ports.items()}
+        os.environ[STATION_PORT_ENV] = json.dumps(table)
 
     def coach(self, path, **data):
         return post(self.coach_port, path, data)
 
     def station(self, role, path, **data):
         return post(self.ports[role], path, data)
+
+    def swap(self, request_id, cut_beat, round_id='R'):
+        return self.coach('/swap', round_id=round_id, request_id=request_id, cut_beat=cut_beat)
+
+    def station_swap(self, role, request_id, cut_beat, phase):
+        return self.station(role, '/swap', round_id='R', station_id=STATIONS[role],
+                            request_id=request_id, cut_beat=cut_beat, phase=phase)
 
     def prepare(self, action, **data):
         return self.coach('/prepare', action=action, program_id='P', **data)
@@ -135,11 +149,16 @@ class Classroom:
 def classroom(process_coach=False):
     with tempfile.TemporaryDirectory(prefix='classroom-') as folder:
         room = Classroom(Path(folder), process_coach)
+        previous = os.environ.pop(STATION_PORT_ENV, None)
         try:
             room.reopen()
             yield room
         finally:
             room.servers.close()
+            if previous is None:
+                os.environ.pop(STATION_PORT_ENV, None)
+            else:
+                os.environ[STATION_PORT_ENV] = previous
 
 
 def trace(result):

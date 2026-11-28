@@ -40,6 +40,8 @@ python3 -B -m pedal.http --db b.sqlite --port 8102 --coach-port 8100 --role B --
 | 台端 `/collect`、`/submit` | `round_id`、`station_id`、`beats`（明确选择的整数拍数组），可选 `include_terminal`（默认为 `false`）和 `notice_beats`（只先递交这些已踩拍的原号，随后可补凭据）。`/collect` 返回递交件，可先保存后转交。`/submit` 直接发往配置的领练端，返回领练端实收结果。 |
 | 领练 `/deliver` | 接收上述递交件 `round_id`、`station_id`、`facts`、`ending`。拍事实包含 `beat`、`kind`；`press` 或 `empty` 携带 `receipt`，`pending_press` 携带等待补齐的 `event_id`。`ending` 是终拍原执或 `null`。返回本次实收内容，重投相同内容可得到同样结果。 |
 | 领练 `/read` | `round_id` 和可选 `from_sequence`（默认 1）。返回 `cues`、`next_sequence` 及 `state`。状态为 `complete` 时两台均已齐且所有实踩已经签发，其余为 `waiting`。查询起序只筛选读回记录。 |
+| 领练 `/swap` | `round_id`、`request_id`、整数 `cut_beat`。返回同字段加 `state`：`pending` 待续、`swapped` 办成、`conflict` 未办成。同轮同号重投续办或复领同一结论，同号改拍 409；同轮同时只办一件，待续期间新单 409；已换成或已结课的新单 `conflict`。细则见 SWAP.md。 |
+| 台端 `/swap` | `round_id`、`station_id`、`request_id`、`cut_beat`、`phase`（`prepare`、`commit`、`cancel`）。领练两阶段协作端点：`prepare` 检查本站资格并进入暂缓（返回 `pending` 或 `conflict`），`commit`/`cancel` 落终局并解除暂缓。按 `(round_id, request_id)` 幂等。 |
 | 领练 `/finish` | `round_id`、`recap_id`，可选 `action`。`sign` 是默认值，签课未齐时返回 `waiting` 及 `coverage`。`get` 复领已成功的结课；找不到成功记录返回 404。成功返回 `closed`、原序 `cues` 和 `totals`（`single`、`pair`）。 |
 
 `press` 必须晚于本站已通过边界和先前正式实踩，且每拍最多一次。`advance` 通过至所给拍，包含该拍。推进可以一次通过多拍，范围内有原踩踏就是实踩，其余才是确空。登记一笔较晚实踩本身不通过之前的拍。`terminal` 冻结本站终拍，可同时推进，不能早于已通过边界或本站实踩。本站终拍后仍可复领历史原执和递交。同号同参返回原执，同号异参拒绝。
